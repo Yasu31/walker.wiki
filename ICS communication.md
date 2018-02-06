@@ -1,7 +1,10 @@
 # ICS communication
+How to communicate with robot with [Dual USB adapter](http://kondo-robot.com/product/02116)
+![usb](img/usb.jpg)
 
-## Looking at 2017-semi repo
-`2017-semi/kondo_driver/src/khr_driver.cpp` is the demo program that does nothing to the servos, but communicates with them. Il faut l'examiner prêcisément.
+# Looking at 2017-semi repo
+## `2017-semi/kondo_driver/src/khr_driver.cpp`
+This is the demo program that does nothing to the servos, but communicates with them. Il faut l'examiner prêcisément.
 
 ### ros topics
 Publishes to:
@@ -18,9 +21,125 @@ Uses services:
 * get_
 
 ### functions
+#### main()
+1. set ROS stuff
+1. kondo_init(ki)
+1. init_servo()
+1. do stuff
+1. end with kondo_close()
+
 #### sanitiseJointState()
 re-arranges the contents of Joint states based on their names. The order is defined inside this function, but it also uses a variable "KHR_DOF" defined elsewhere.
 
-#### main()
-1. set ROS stuff
-1. 
+#### init_servo()
+defined in ??
+
+## `2017-semi/kondo_driver/src/rcb4.c`
+ Seems to be partly taken from [libkondo4](https://github.com/galatasarayuniversity/libkondo4) on GitHub?
+### functions
+#### kondo_init(ki)
+ki is a KondoInstance
+```c
+return kondo_init_custom(ki, RCB4_BAUD, RCB4_USB_VID, RCB4_USB_PID, INTERFACE_ANY, 0);
+```
+values are defined in rcb4.h
+* Open / Initialize the KondoInstance
+* Uses default parameters for baud, vid, and pid.
+* This consists mainly of initializing and opening the USB adapter.
+* Returns 0 if successful, error code otherwise.
+
+#### kondo_init_custom()
+As written in code:
+* Open / Initialize the KondoInstance
+* Accepts baud rate, vid, pid, and interface arguments
+* This consists mainly of initializing and opening the USB adapter.
+* baud: the baud rate - e.g. 115200
+* vid: the USB vendor ID. See rcb4.h for some examples.
+* pid: the USB product ID. See rcb4.h for some examples.
+* interface: defined in ftdi.h. possible values:
+*   INTERFACE_ANY, INTERFACE_A, INTERFACE_B, INTERFACE_C, INTERFACE_D
+* Returns 0 if successful, error code otherwise.
+
+uses the [ftdi library](https://www.intra2net.com/en/developer/libftdi/documentation/group__libftdi.html)
+1. [assert(ki)](https://www.tutorialspoint.com/c_standard_library/c_macro_assert.htm):
+ checks the contents, if FALSE, aborts program
+1. ftdi_init(&ki->ftdic):
+Initializes a ftdi_context, saves it in ki->ftdic
+1. ftdi_set_interface(&ki->ftdic, interface):
+Opens selected channels on a chip
+1. ftdi_usb_open_desc_index(&ki->ftdic, vid, pid, NULL, NULL, index):
+Opens the index-th device with the given vendor id, product id, description(NULL if not needed.) and serial(NULL if not needed.)
+1. ftdi_set_baudrate(&ki->ftdic, baud)
+1. ftdi_set_line_property(&ki->ftdic, BITS_8, STOP_BIT_1, EVEN)
+1. kondo_ack(ki)
+1. kondo_get_options(ki)
+
+#### kondo_ack(KondoRef ki)
+Ping the robot. ack is "a flag used in the Transmission Control Protocol (TCP) to acknowledge receipt of a packet".
+
+writes [4, RCB4_CMD_ACK, RCB4_ACK_BYTE, kondo_checksum(ki, 3)] to ki->swap, and writes it to RCB4 by calling `kondo_trx(ki, 4, 4)` (send 4 and expect 4 in response)
+
+#### kondo_trx(KondoRef ki, int out_bytes, int in_bytes)
+1. kondo_purge(ki):
+purge the TX and RX serial buffers
+1. kondo_write(ki, out_bytes)
+1. kondo_read_timeout(ki, in_bytes, RCB4_RX_TIMEOUT)
+
+#### kondo_write(KondoRef ki, int n)
+Write n bytes from swap to kondo.
+1. ftdi_write_data(&ki->ftdic, ki->swap, n)
+
+### variables and such
+#### KondoInstance
+defined in rcb4.h
+```c
+typedef struct
+{
+	struct ftdi_context ftdic; // ftdi context
+	UCHAR swap[RCB4_SWAP_SIZE]; // swap space
+	char error[128]; // error messages
+	UCHAR opt[RCB4_OPT_BYTES]; // option bytes
+	int debug; // whether to print debug info
+} KondoInstance;
+```
+
+## khr_utils.cpp
+### functions
+#### init_servo()
+```c
+int init_servo() {
+  // set serial servo register
+  for (int servo_num = 0; servo_num < 22; servo_num++ ) {
+    if (servo_num == 1 || servo_num / 2 == 3 || servo_num / 2 == 5 || servo_num / 2 == 6)
+      { continue; }
+    unsigned short ram_addr = 0x0090 + (0x0014 * servo_num);
+    copy_and_register_servo_register(ram_addr,  servo_num);
+  }
+  // set ics switch on
+  return set_ics_switch(true);
+}
+```
+what is `servo_num == 1 || servo_num / 2 == 3 || servo_num / 2 == 5 || servo_num / 2 == 6`???
+#### copy_and_register_servo_register()
+copy_serial_servo_register_from_rom()
+#### copy_serial_servo_register_from_rom()
+// windowsから一度ROMに書き込んでおくと設定がコピーできる。
+// idが同じでポートが違うサーボを一つだけ動かすこともこれで可能になる。
+```c
+int copy_serial_servo_register_from_rom(unsigned short ram_addr, int servo_num) {
+  unsigned long rom_addr = 0x00626 + (servo_num * 20);
+  // ROS_INFO("rom_addr = %x", rom_addr);
+  ki.swap[0]  = 11;                               // data size
+  ki.swap[1]  = 0x00;                             // MOV
+  ki.swap[2]  = 0x03;                             // ROM -> RAM
+  ki.swap[3]  = (unsigned char)(ram_addr >> 0);   // RAM addr: lower byte
+  ki.swap[4]  = (unsigned char)(ram_addr >> 8);   //           upper byte
+  ki.swap[5]  = 0x00;                             // (fixed)
+  ki.swap[6]  = (unsigned char)(rom_addr >>  0);  // ROM addr  0- 7 bit
+  ki.swap[7]  = (unsigned char)(rom_addr >>  8);  //           8-15 bit
+  ki.swap[8]  = (unsigned char)(rom_addr >> 16);  //          16-23 bit
+  ki.swap[9]  = 20;                               // reply data size
+  ki.swap[10] = kondo_checksum(&ki, 10);          // checksum
+  return kondo_trx(&ki, 11, 4);
+}
+```
