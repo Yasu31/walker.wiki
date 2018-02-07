@@ -17,6 +17,7 @@ Subscribes to:
 First sanitises the message with sanitiseJointState(), converts the angles specified in the msg into servo values with angle2servo()(which is defined in ??), then calls upon all_servo_action() to move servos
 * command/gain(sensor_msgs::JointState):
 goes through a similar process as command/joint_state, to change the gains(what Kondo calls the "stretch"?) for servos.
+
 Uses services:
 * get_
 
@@ -32,7 +33,10 @@ Uses services:
 re-arranges the contents of Joint states based on their names. The order is defined inside this function, but it also uses a variable "KHR_DOF" defined elsewhere.
 
 #### init_servo()
-defined in ??
+defined in khr_utils.cpp
+
+#### while loop
+
 
 ## `2017-semi/kondo_driver/src/rcb4.c`
  Seems to be partly taken from [libkondo4](https://github.com/galatasarayuniversity/libkondo4) on GitHub?
@@ -77,7 +81,7 @@ Opens the index-th device with the given vendor id, product id, description(NULL
 #### kondo_ack(KondoRef ki)
 Ping the robot. ack is "a flag used in the Transmission Control Protocol (TCP) to acknowledge receipt of a packet".
 
-writes [4, RCB4_CMD_ACK, RCB4_ACK_BYTE, kondo_checksum(ki, 3)] to ki->swap, and writes it to RCB4 by calling `kondo_trx(ki, 4, 4)` (send 4 and expect 4 in response)
+writes [4, RCB4_CMD_ACK, RCB4_ACK_BYTE, kondo_checksum(ki, 3)] to ki->swap, and writes it to RCB4 by calling `kondo_trx(ki, 4, 4)` (send 4 and expect 4 in response). This is specified in the Command Reference Manual.
 
 #### kondo_trx(KondoRef ki, int out_bytes, int in_bytes)
 1. kondo_purge(ki):
@@ -120,8 +124,10 @@ int init_servo() {
 }
 ```
 what is `servo_num == 1 || servo_num / 2 == 3 || servo_num / 2 == 5 || servo_num / 2 == 6`???
-#### copy_and_register_servo_register()
-copy_serial_servo_register_from_rom()
+
+0x0014 in decimals is 20. Each servo is controlled using a sequence of 20 bytes stored in the user RAM. The address of the head must be stored in a register in the system area. (cf. "RCB-4HV firmware reference")
+#### copy_and_register_servo_register(unsigned short ram_addr, int servo_num)
+copy_serial_servo_register_from_rom(ram_addr,servo_num)
 #### copy_serial_servo_register_from_rom()
 // windowsから一度ROMに書き込んでおくと設定がコピーできる。
 // idが同じでポートが違うサーボを一つだけ動かすこともこれで可能になる。
@@ -142,4 +148,33 @@ int copy_serial_servo_register_from_rom(unsigned short ram_addr, int servo_num) 
   ki.swap[10] = kondo_checksum(&ki, 10);          // checksum
   return kondo_trx(&ki, 11, 4);
 }
+```
+This is the "MOV" command for RCB-4HV. (cf. "RCB-4HV command reference manual")
+
+This command means:
+>> The size of the command is 11. Move data from ROM to RAM. Move to ram_addr, from rom_addr.
+
+initial servo data is apparently saved within 0x00626 onwards... (cf. RCB-4HV programming manual)
+
+#### set_ics_switch(bool val)
+set_system_register(RCB4_SYS_RGST_ICS, val);
+#### set_system_register(int bit_num, bool val)
+// RCB4のRAMのシステムレジスタの指定したビットに値を書き込む。他のビットはそのまま。
+// bit_num: 書き込みたいビット番号 (0~15)
+// val:     書き込みたい値
+// return <  0 : エラー
+//        == 4 : 成功
+//        other: バグ
+
+## CMakeLists.txt
+I have almost no idea what's going on here... Must learn about building (compiling?) programs...
+
+## srv/GetState.srv
+what is this??
+The contents of this file is just
+```srv
+---
+sensor_msgs/JointState joint_state
+sensor_msgs/JointState sensor_state
+
 ```
