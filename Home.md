@@ -3,7 +3,7 @@ Welcome to the walker wiki!
 ![robot](img/kxr.jpeg)
 
 # Interface with KXR robot
-## [ICS communication](/ICS\ communication.md)
+## [ICS communication](/ICS communication.md)
 ## [Robot simulators](/Simulators.md)
 
 # Gait generation methods
