@@ -2,10 +2,39 @@
 How to communicate with robot with [Dual USB adapter](http://kondo-robot.com/product/02116)
 ![usb](img/usb.jpg)
 
+# インストール (copied from 2017-semi)
+ビルドするためにftdiパッケージが必要（自動でできそう）
+```
+$ sudo apt-get install libftdi-dev
+```
+実行するために近藤科学のUSBアダプタ（165c:0008）のruleファイルを記述するコマンド実行
+```
+sudo bash -c 'echo SUBSYSTEMS==\"usb\", ATTRS{idVendor}==\"165c\", ATTRS{idProduct}==\"0008\", MODE=\"0666\" > /etc/udev/rules.d/99-my-khr.rules'
+```
+やってることは、/etc/udev/rules.d/99-my-khr.rules を新規作成。内容は次の通り。
+```
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="165c", ATTRS{idProduct}=="0008", MODE="0666"
+```
+
+
+# walker_kondo_driver catkin package
+## launch files
+### description.launch
+loads the URDF of robot
+### manual_joint_control.launch
+exploits the [joint_state_publisher](http://wiki.ros.org/joint_state_publisher), which publishes joints via GUI to /joint_states. It uses the [`<remap>` tag](http://wiki.ros.org/roslaunch/XML/remap) in launch file to reroute it to command/joint_states instead.
+
 # Looking at 2017-semi repo
 ## `2017-semi/kondo_driver/src/khr_driver.cpp`
 This is the demo program that does nothing to the servos, but communicates with them. Il faut l'examiner prêcisément.
 
+It still doesn't move... I'm guessing it's a problem about the servo's positions in the RAM...?
+
+-> it's at least partly because I mistook the configuration of ICS communication speed!
+
+cf: https://github.com/start-jsk/2017-semi/blob/master/hrpsys_kondo_iob/iob/iob.cpp
+
+ send_servo_vector is better??
 ### ros topics
 Publishes to:
 * servo_state(sensor_msgs::JointState)
@@ -14,20 +43,26 @@ Publishes to:
 
 Subscribes to:
 * command/joint_state(sensor_msgs::JointState):
-First sanitises the message with sanitiseJointState(), converts the angles specified in the msg into servo values with angle2servo()(which is defined in ??), then calls upon all_servo_action() to move servos
+First sanitises the message with sanitiseJointState(), converts the angles specified in the msg into servo values with angle2servo()(which is defined in khr_utils.cpp), then calls upon all_servo_action() to move servos
 * command/gain(sensor_msgs::JointState):
 goes through a similar process as command/joint_state, to change the gains(what Kondo calls the "stretch"?) for servos.
 
 Uses services:
-* get_
+* get_state
 
 ### functions
 #### main()
 1. set ROS stuff
 1. kondo_init(ki)
 1. init_servo()
-1. do stuff
+1. while loop
 1. end with kondo_close()
+
+#### while loop
+1. get servo positions
+1. publish "servo state"(values from servos) and "joint state"(in radians) to their ROS topics
+1. get sensor states
+
 
 #### sanitiseJointState()
 re-arranges the contents of Joint states based on their names. The order is defined inside this function, but it also uses a variable "KHR_DOF" defined elsewhere.
@@ -35,7 +70,11 @@ re-arranges the contents of Joint states based on their names. The order is defi
 #### init_servo()
 defined in khr_utils.cpp
 
-#### while loop
+#### jsCommandCallback(const sensor_msgs::JointState::ConstPtr& msg)
+callback function for command/joint_state
+1. sanitize message (message must contain all joints' info)
+1. convert to servo angle values with angle2servo()
+1. all_servo_action()
 
 
 ## `2017-semi/kondo_driver/src/rcb4.c`
@@ -93,6 +132,22 @@ purge the TX and RX serial buffers
 Write n bytes from swap to kondo.
 1. ftdi_write_data(&ki->ftdic, ki->swap, n)
 
+#### kondo_get_servo_pos(KondoRef ki, UINT servo_idx)
+return kondo_get_servo_data(ki, servo_idx, RCB4_SERVO_POS_OFFSET);
+
+RCB4_SERVO_POS_OFFSET is 4
+#### kondo_get_servo_data(KondoRef ki, UINT servo_idx, UINT offset)
+sends MOV command, from RAM to COM, to address
+```c
+ram_addr = RCB4_ADDR_SERVO + (RCB4_SERVO_DATA_SIZE * servo_idx) + offset;
+// RCB4_ADDR_SERVO is 0x90
+// RCB4_SERVO_DATA_SIZE is 20
+// offset defines which kind of data to get. The servo's current position is from byte 4 to 5.
+
+// returns 04 | CMD | result (2 bytes) | SUM
+```
+
+
 ### variables and such
 #### KondoInstance
 defined in rcb4.h
@@ -124,6 +179,8 @@ int init_servo() {
 }
 ```
 what is `servo_num == 1 || servo_num / 2 == 3 || servo_num / 2 == 5 || servo_num / 2 == 6`???
+
+-> probably, this is in order to ignore the ports that do not have servos attached. Boy, this is very setup-specific code...
 
 0x0014 in decimals is 20. Each servo is controlled using a sequence of 20 bytes stored in the user RAM. The address of the head must be stored in a register in the system area. (cf. "RCB-4HV firmware reference")
 #### copy_and_register_servo_register(unsigned short ram_addr, int servo_num)
