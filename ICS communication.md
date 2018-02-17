@@ -30,7 +30,7 @@ This is the demo program that does nothing to the servos, but communicates with 
 
 It still doesn't move... I'm guessing it's a problem about the servo's positions in the RAM...?
 
--> it was at least partly because I mistook the configuration of ICS communication speed! Also, the ICS id indexes were not what I was expecting. For SIO 1/2/3, the ICS id is (servo ID * 2) and for SIO 5/6/7, it's (servo ID * 2 + 1). I was lucky to have realized this, as I had one servo moving that  coincidentally had the appropriate index... Also, the initial bits registered in the user memory could only be initiated by reading from ROM, with copy_serial_servo_register_from_rom(). I kind of want to use set_serial_servo_register(), which doesn't read from ROM and you set your own values, but apparently that's not working... Anyway, I probably got most of it to work now.
+-> it was at least partly because I mistook the configuration of ICS communication speed! Also, the ICS id indexes were not what I was expecting. For SIO 1/2/3, the ICS id is (servo ID * 2) and for SIO 5/6/7, it's (servo ID * 2 + 1). I was lucky to have realized this, as I had one servo moving that  coincidentally had the appropriate index... Also, the initial bits registered in the user memory could only be initiated by reading from ROM, with copy_serial_servo_register_from_rom(). I kind of want to use set_serial_servo_register(), which doesn't read from ROM and you set your own values, but apparently that's not working... Anyway, I probably got most of it to work now. (IMG_5346.MOV)
 
 cf: https://github.com/start-jsk/2017-semi/blob/master/hrpsys_kondo_iob/iob/iob.cpp
 
@@ -57,6 +57,8 @@ Uses services:
 1. init_servo()
 1. while loop
 1. end with kondo_close()
+
+what's ros::spin() and ros::spin_once() ??
 
 #### while loop
 1. get servo positions
