@@ -24,6 +24,23 @@ loads the URDF of robot
 ### manual_joint_control.launch
 exploits the [joint_state_publisher](http://wiki.ros.org/joint_state_publisher), which publishes joints via GUI to /joint_states. It uses the [`<remap>` tag](http://wiki.ros.org/roslaunch/XML/remap) in launch file to reroute it to command/joint_states instead.
 
+## ros::spin() or ros::spinOnce() ???
+ros::spin() enables smooth joint motion (receives rostopics more frequently??) but disable the main loop,
+
+ros::spinOnce() achieves a jerky motion but the main loop is enabled and the sensor infos flow in.
+
+wtf??
+
+http://wiki.ros.org/roscpp/Overview/Callbacks%20and%20Spinning
+
+![](img/tryspinning.gif)
+
+-> ros::spin() effectively stops the program when it's called- an infinite loop that calls each callback function when appropriate. spinOnce() checks once to see if any callback functions should be called, and then just goes along on its way. Thus, spinOnce() can be implemented inside a while loop that's doing some other function. I thought that having spinOnce() was slowing the main loop down, but it was found that that wasn't the case(same slowness even when spinOnce() was deleted). 
+
+## setting trim
+the serrations on the servo axes and brackets sometimes don't line up optimally, and as a result when the servo is at "zero" position, the legs aren't completely straight. To solve this, first determine at which values the servos will be straight (by using manual_joint_control.launch, for example), then update the `trim_angles[]` in khr_utils.cpp. It will write the trim values to the RCB-4, then now it should be straight at center position.
+![](img/trim.png)
+
 # Looking at 2017-semi repo
 ## `2017-semi/kondo_driver/src/khr_driver.cpp`
 This is the demo program that does nothing to the servos, but communicates with them. Il faut l'examiner prêcisément.

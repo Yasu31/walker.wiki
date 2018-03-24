@@ -1,10 +1,11 @@
 # Anything Goes
 
-In "Anything goes", I will implement whatever control algorithm I pulled out of my ass. Here, I can try to mimic established theories or try something new.
+In "Anything goes", I will implement whatever control algorithm I randomly came up with. Here, I can try to mimic established theories or try something new.
 
-## "blind" walking
+## "blind" walking gait
 Implemented a gait that looks appropriate. Obviously, it doesn't walk. (IMG_5351.MOV without rubber at feet, IMG_5354.MOV with rubber at feet, both cycle=0.7) Slipped a a lot at the feet -> bound rubber bands to feet
 ![](img/blind_walk.JPG)
+![](img/first.png)
 
 ## updated "blind walking"
 Looking at the first walks, found some issues (and came up with possible solutions)
@@ -21,3 +22,8 @@ even if
 
 ### foot contacts ground when it is still "unbending"
 Foot contacts ground before normalized_time=1.0, so the "cos(0) ~ cos(pi)" movement is still going on. This motion is the opposite of what the feet should be doing, and s
+
+## point contact robot
+rotates on its feet when raising the unsupported leg. Must compensate with "arm swing" that cancels out the momentum caused by swinging the leg forward.
+
+Should probably study more about the topic and implement a feasible method for walking...
