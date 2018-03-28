@@ -1,6 +1,6 @@
 Welcome to the walker wiki!
 
-![robot](img/kxr.jpeg)
+![robot](img/walker_rviz.png)
 
 # Interface with KXR robot
 ## [ICS communication](ICS%20communication.md)
